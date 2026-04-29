@@ -31,7 +31,9 @@ class _HomeScreenState extends State<HomeScreen> {
       try {
         final map = jsonDecode(configJson) as Map<String, dynamic>;
         setState(() => _config = MqttConfig.fromMap(map));
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Failed to load saved MQTT config: $e');
+      }
     }
   }
 

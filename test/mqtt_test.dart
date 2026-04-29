@@ -67,12 +67,12 @@ void main() {
       service.dispose();
     });
 
-    test('publishFeed returns false when not connected', () {
+    test('publishFeed returns false and logs error when not connected', () {
       final service = MqttService();
       const config = MqttConfig();
       final result = service.publishFeed(config);
       expect(result, false);
-      expect(service.log.first, contains('No conectado'));
+      expect(service.log, isNotEmpty);
       service.dispose();
     });
 

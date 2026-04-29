@@ -6,8 +6,13 @@ import '../models/mqtt_config.dart';
 
 enum AppConnectionState { disconnected, connecting, connected, error }
 
+/// Default WebSocket port used when running on the web platform and no
+/// explicit port has been configured for WebSocket transport.
+/// The standard MQTT WebSocket port is 8080 (or 8883 for TLS).
+const int _defaultWebSocketPort = 8080;
+
 class MqttService extends ChangeNotifier {
-  MqttClient? _client;
+  MqttServerClient? _mqttClient;
   AppConnectionState _connectionState = AppConnectionState.disconnected;
   final List<String> _log = [];
   String? _lastError;
@@ -30,17 +35,17 @@ class MqttService extends ChangeNotifier {
     try {
       if (kIsWeb || config.useWebSocket) {
         // WebSocket connection: mqtt_client ServerClient supports ws:// scheme
-        final wsPort = config.useWebSocket ? config.port : 8000;
+        final wsPort = config.useWebSocket ? config.port : _defaultWebSocketPort;
         final wsHost = 'ws://${config.host}:$wsPort/mqtt';
-        _client = MqttServerClient(wsHost, config.clientId)
+        _mqttClient = MqttServerClient(wsHost, config.clientId)
           ..port = wsPort
           ..useWebSocket = true;
       } else {
-        _client = MqttServerClient(config.host, config.clientId)
+        _mqttClient = MqttServerClient(config.host, config.clientId)
           ..port = config.port;
       }
 
-      _client!
+      _mqttClient!
         ..logging(on: false)
         ..keepAlivePeriod = 20
         ..onConnected = _onConnected
@@ -58,19 +63,19 @@ class MqttService extends ChangeNotifier {
         connMessage.authenticateAs(config.username, config.password);
       }
 
-      _client!.connectionMessage = connMessage;
+      _mqttClient!.connectionMessage = connMessage;
 
-      await _client!.connect(
+      await _mqttClient!.connect(
         config.username.isNotEmpty ? config.username : null,
         config.password.isNotEmpty ? config.password : null,
       );
 
-      if (_client!.connectionStatus?.state ==
+      if (_mqttClient!.connectionStatus?.state ==
           mqtt.MqttConnectionState.connected) {
         _setConnectionState(AppConnectionState.connected);
       } else {
         throw Exception(
-            'Conexión fallida: ${_client!.connectionStatus?.state}');
+            'Conexión fallida: ${_mqttClient!.connectionStatus?.state}');
       }
     } on SocketException catch (e) {
       _handleError('Error de red: ${e.message}');
@@ -82,7 +87,7 @@ class MqttService extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    _client?.disconnect();
+    _mqttClient?.disconnect();
     _setConnectionState(AppConnectionState.disconnected);
     _addLog('Desconectado');
   }
@@ -98,7 +103,7 @@ class MqttService extends ChangeNotifier {
     final builder = mqtt.MqttClientPayloadBuilder()
       ..addString(config.feedPayload);
 
-    final msgId = _client!.publishMessage(
+    final msgId = _mqttClient!.publishMessage(
       config.feedTopic,
       mqtt.MqttQos.atLeastOnce,
       builder.payload!,
@@ -127,7 +132,7 @@ class MqttService extends ChangeNotifier {
     _lastError = message;
     _addLog('✗ $message');
     _setConnectionState(AppConnectionState.error);
-    _client?.disconnect();
+    _mqttClient?.disconnect();
   }
 
   void _setConnectionState(AppConnectionState state) {
@@ -154,8 +159,7 @@ class MqttService extends ChangeNotifier {
 
   @override
   void dispose() {
-    _client?.disconnect();
+    _mqttClient?.disconnect();
     super.dispose();
   }
 }
-
